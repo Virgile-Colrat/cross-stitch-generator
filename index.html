@@ -192,9 +192,9 @@ function render(){
   const title=(t,y)=>{ctx.fillStyle='#111';ctx.font='bold 17px Arial';ctx.fillText(t,margin,y+21);};
   const panels=[
     ['1. Full pattern — red, violet and cyan', (x,y)=>{for(const v of both){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=overlap.has(v)?PURPLE:(ma.has(v)?RED:CYAN);ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
-    ['2. Red only — '+(a||'(empty)'), (x,y)=>{for(const v of ma){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=RED;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
+    ['2. Red only — '+(a||'(empty)'), (x,y)=>{for(const v of onlyA){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=RED;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
     ['3. Violet only — shared stitches', (x,y)=>{for(const v of overlap){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=PURPLE;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
-    ['4. Cyan only — '+(b||'(empty)'), (x,y)=>{for(const v of mb){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=CYAN;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}]
+    ['4. Cyan only — '+(b||'(empty)'), (x,y)=>{for(const v of onlyB){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=CYAN;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}]
   ];
   panels.forEach(([t,paint],i)=>{const y=margin+i*(titleH+gridH+gap);title(t,y);const gx=margin,gy=y+titleH;drawGrid(ctx,gx,gy,gridW,gridH,cell);paint(gx,gy);});
   ctx.fillStyle='#333';ctx.font='12px Arial';ctx.fillText(`Each square = 1 stitch | Letter height: ${ROWS} stitches | Pattern: ${maxX+1} × ${ROWS} stitches`,margin,height-12);
