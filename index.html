@@ -20,7 +20,8 @@ input[type=number] { width:100%; padding:9px; border:1px solid #bbb; border-radi
 button { border:0; border-radius:8px; padding:10px 16px; font:650 14px inherit; cursor:pointer; background:#222; color:white; }
 button.secondary { background:#e9e9e9; color:#222; }
 button:hover { filter:brightness(.93); }
-#splitInfo { margin-top:14px; padding:10px 12px; border-radius:8px; background:#f3f3f3; color:#444; }
+#splitInfo { margin-top:14px; padding:10px 12px; border-radius:8px; background:#f3f3f3; color:#444; min-height:18px; }
+#errorInfo { display:none; margin-top:10px; padding:12px; border:1px solid #d88; border-radius:8px; background:#fff0f0; color:#8b1010; white-space:pre-wrap; font:13px/1.4 ui-monospace,monospace; }
 #patternWrap { overflow-x:auto; }
 canvas { display:block; width:100%; height:auto; background:white; }
 .legend { display:flex; flex-wrap:wrap; gap:18px; margin:12px 0 0; color:#444; font-size:13px; }
@@ -54,7 +55,8 @@ footer { color:#777; font-size:12px; text-align:center; margin:20px 0 36px; }
       <button class="secondary" id="png">Download PNG</button>
       <button class="secondary" id="pdf">Download PDF</button>
     </div>
-    <div id="splitInfo" aria-live="polite"></div>
+    <div id="splitInfo" aria-live="polite">Generating pattern…</div>
+    <div id="errorInfo" role="alert"></div>
   </section>
   <section class="panel">
     <div id="patternWrap"><canvas id="pattern"></canvas></div>
@@ -162,6 +164,10 @@ function drawGrid(ctx,x,y,w,h,cell){
   ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.strokeRect(x+.5,y+.5,w,h);
 }
 function render(){
+  const errorBox=document.getElementById('errorInfo');
+  try {
+    if(errorBox){errorBox.style.display='none';errorBox.textContent='';}
+
   const raw=document.getElementById('message').value;
   const [a,b]=splitAtWords(raw);
   const rawA=makeMask(a), rawB=makeMask(b);
@@ -180,7 +186,9 @@ function render(){
   const width=gridW+70, margin=42, titleH=32, gap=22;
   const height=margin+4*(titleH+gridH)+3*gap+24;
   const c=document.getElementById('pattern'); c.width=width;c.height=height;
-  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+  const ctx=c.getContext('2d');
+  if(!ctx) throw new Error('Your browser could not create a 2D canvas context.');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
   const title=(t,y)=>{ctx.fillStyle='#111';ctx.font='bold 17px Arial';ctx.fillText(t,margin,y+21);};
   const panels=[
     ['1. Full pattern — red, violet and cyan', (x,y)=>{for(const v of both){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=overlap.has(v)?PURPLE:(ma.has(v)?RED:CYAN);ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
@@ -193,11 +201,22 @@ function render(){
   currentCanvas=c;
   const info=document.getElementById('splitInfo');
   info.innerHTML=`<strong>Automatic split:</strong> <span style="color:${RED}">${escapeHtml(a)||'—'}</span> <span style="color:#777">+</span> <span style="color:${CYAN}">${escapeHtml(b)||'—'}</span><br><small>Split at a space, as close as possible to half the total character count.</small>`;
+  } catch(error) {
+    console.error('Cross-stitch generator error:', error);
+    const info=document.getElementById('splitInfo');
+    if(info) info.textContent='The pattern could not be generated.';
+    if(errorBox){
+      errorBox.style.display='block';
+      errorBox.textContent='Generator error: '+(error && error.message ? error.message : String(error))+
+        '\nOpen the browser console (F12) for more details.';
+    }
+  }
 }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 document.getElementById('generate').addEventListener('click',render);
 document.getElementById('message').addEventListener('input',render);
-document.getElementById('cell').addEventListener('change',render);\ndocument.getElementById('alignment').addEventListener('change',render);
+document.getElementById('cell').addEventListener('change',render);
+document.getElementById('alignment').addEventListener('change',render);
 document.getElementById('png').addEventListener('click',()=>{render();const a=document.createElement('a');a.download='cross-stitch-pattern.png';a.href=currentCanvas.toDataURL('image/png');a.click();});
 document.getElementById('pdf').addEventListener('click',()=>{render();if(!window.jspdf){alert('PDF library could not be loaded. Check your internet connection and try again.');return;}const {jsPDF}=window.jspdf;const img=currentCanvas.toDataURL('image/png');const pdf=new jsPDF({orientation:currentCanvas.width>currentCanvas.height?'landscape':'portrait',unit:'pt',format:'a4'});const pw=pdf.internal.pageSize.getWidth()-40,ph=pdf.internal.pageSize.getHeight()-40;const scale=Math.min(pw/currentCanvas.width,ph/currentCanvas.height);const w=currentCanvas.width*scale,h=currentCanvas.height*scale;pdf.addImage(img,'PNG',(pdf.internal.pageSize.getWidth()-w)/2,(pdf.internal.pageSize.getHeight()-h)/2,w,h);pdf.save('cross-stitch-pattern.pdf');});
 render();
