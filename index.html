@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Two-Colour Cross-Stitch Pattern Generator</title>
+<style>
+:root { --ink:#222; --muted:#666; --line:#d7d7d7; --red:#ed101b; --cyan:#08becb; --purple:#74149a; }
+* { box-sizing:border-box; }
+body { margin:0; background:#f5f5f5; color:var(--ink); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+main { width:min(1100px, calc(100% - 32px)); margin:32px auto; }
+h1 { font-size:clamp(23px,4vw,32px); margin:0 0 8px; }
+.intro { color:var(--muted); margin:0 0 22px; }
+.panel { background:white; border:1px solid #ddd; border-radius:12px; padding:20px; margin-bottom:18px; box-shadow:0 2px 8px #00000008; }
+label { display:block; font-weight:650; margin-bottom:7px; }
+textarea { width:100%; min-height:82px; resize:vertical; padding:12px; border:1px solid #bbb; border-radius:8px; font:inherit; }
+.controls { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-top:14px; }
+.control { min-width:140px; }
+input[type=number] { width:100%; padding:9px; border:1px solid #bbb; border-radius:7px; font:inherit; }
+button { border:0; border-radius:8px; padding:10px 16px; font:650 14px inherit; cursor:pointer; background:#222; color:white; }
+button.secondary { background:#e9e9e9; color:#222; }
+button:hover { filter:brightness(.93); }
+#splitInfo { margin-top:14px; padding:10px 12px; border-radius:8px; background:#f3f3f3; color:#444; }
+#patternWrap { overflow-x:auto; }
+canvas { display:block; width:100%; height:auto; background:white; }
+.legend { display:flex; flex-wrap:wrap; gap:18px; margin:12px 0 0; color:#444; font-size:13px; }
+.dot { display:inline-block; width:11px; height:11px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+.note { color:#666; font-size:13px; margin-top:12px; }
+footer { color:#777; font-size:12px; text-align:center; margin:20px 0 36px; }
+@media(max-width:600px){ .panel{padding:14px} .controls{align-items:stretch} .control{flex:1 1 100%} button{flex:1} }
+</style>
+</head>
+<body>
+<main>
+  <h1>Two-colour cross-stitch generator</h1>
+  <p class="intro">Enter a message. It is split at a word boundary, then the two patterns are overlaid: red for the first half, cyan for the second, and purple where stitches coincide.</p>
+  <section class="panel">
+    <label for="message">Your text</label>
+    <textarea id="message" maxlength="160">FLORIAN VIRGILE ZOE PANTXOA</textarea>
+    <div class="controls">
+      <div class="control">
+        <label for="cell">Stitch size (pixels)</label>
+        <input id="cell" type="number" min="8" max="30" value="13">
+      </div>
+      <button id="generate">Generate pattern</button>
+      <button class="secondary" id="png">Download PNG</button>
+      <button class="secondary" id="pdf">Download PDF</button>
+    </div>
+    <div id="splitInfo" aria-live="polite"></div>
+  </section>
+  <section class="panel">
+    <div id="patternWrap"><canvas id="pattern"></canvas></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--red)"></i>First part</span>
+      <span><i class="dot" style="background:var(--purple)"></i>Shared stitches</span>
+      <span><i class="dot" style="background:var(--cyan)"></i>Second part</span>
+    </div>
+    <p class="note">Each square represents one stitch. The four panels show the combined pattern and each colour separately. Unsupported characters are converted to spaces.</p>
+  </section>
+  <footer>Runs locally in your browser. Your text is not uploaded to a server.</footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const FONT = {
+'A':['01110','10001','10001','11111','10001','10001','10001'],
+'B':['11110','10001','10001','11110','10001','10001','11110'],
+'C':['01111','10000','10000','10000','10000','10000','01111'],
+'D':['11110','10001','10001','10001','10001','10001','11110'],
+'E':['11111','10000','10000','11110','10000','10000','11111'],
+'F':['11111','10000','10000','11110','10000','10000','10000'],
+'G':['01111','10000','10000','10111','10001','10001','01111'],
+'H':['10001','10001','10001','11111','10001','10001','10001'],
+'I':['11111','00100','00100','00100','00100','00100','11111'],
+'J':['00111','00010','00010','00010','10010','10010','01100'],
+'K':['10001','10010','10100','11000','10100','10010','10001'],
+'L':['10000','10000','10000','10000','10000','10000','11111'],
+'M':['10001','11011','10101','10101','10001','10001','10001'],
+'N':['10001','11001','10101','10011','10001','10001','10001'],
+'O':['01110','10001','10001','10001','10001','10001','01110'],
+'P':['11110','10001','10001','11110','10000','10000','10000'],
+'Q':['01110','10001','10001','10001','10101','10010','01101'],
+'R':['11110','10001','10001','11110','10100','10010','10001'],
+'S':['01111','10000','10000','01110','00001','00001','11110'],
+'T':['11111','00100','00100','00100','00100','00100','00100'],
+'U':['10001','10001','10001','10001','10001','10001','01110'],
+'V':['10001','10001','10001','10001','10001','01010','00100'],
+'W':['10001','10001','10001','10101','10101','10101','01010'],
+'X':['10001','10001','01010','00100','01010','10001','10001'],
+'Y':['10001','10001','01010','00100','00100','00100','00100'],
+'Z':['11111','00001','00010','00100','01000','10000','11111'],
+'0':['01110','10001','10011','10101','11001','10001','01110'],
+'1':['00100','01100','00100','00100','00100','00100','01110'],
+'2':['01110','10001','00001','00010','00100','01000','11111'],
+'3':['11110','00001','00001','01110','00001','00001','11110'],
+'4':['00010','00110','01010','10010','11111','00010','00010'],
+'5':['11111','10000','10000','11110','00001','00001','11110'],
+'6':['01110','10000','10000','11110','10001','10001','01110'],
+'7':['11111','00001','00010','00100','01000','01000','01000'],
+'8':['01110','10001','10001','01110','10001','10001','01110'],
+'9':['01110','10001','10001','01111','00001','00001','01110'],
+'-':['00000','00000','00000','11111','00000','00000','00000'],
+'.':['00000','00000','00000','00000','00000','00110','00110'],
+'&':['01100','10010','10100','01000','10101','10010','01101']
+};
+const ROWS=11, COLS=5, GAP=1, RED='#ed101b', CYAN='#08becb', PURPLE='#74149a';
+let currentCanvas;
+function splitAtWords(text){
+  const words=text.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  if(!words.length) return ['',''];
+  if(words.length===1) return [words[0], ''];
+  const total=words.join(' ').length, target=total/2;
+  let best=1, bestDiff=Infinity;
+  for(let i=1;i<words.length;i++){
+    const left=words.slice(0,i).join(' ');
+    const diff=Math.abs(left.length-target);
+    if(diff<bestDiff){bestDiff=diff;best=i;}
+  }
+  return [words.slice(0,best).join(' '),words.slice(best).join(' ')];
+}
+function glyph(ch){
+  const p=FONT[ch];
+  if(!p) return null;
+  const out=[];
+  for(let y=0;y<ROWS;y++){
+    const source=p[Math.floor(y*7/ROWS)];
+    out.push(source);
+  }
+  return out;
+}
+function makeMask(text){
+  const mask=new Set(); let x=0;
+  for(const ch of text){
+    if(ch===' '){x+=3;continue;}
+    const g=glyph(ch);
+    if(g){for(let y=0;y<ROWS;y++) for(let xx=0;xx<COLS;xx++) if(g[y][xx]==='1') mask.add(`${x+xx},${y}`); x+=COLS+GAP;}
+    else x+=COLS+GAP;
+  }
+  return mask;
+}
+function drawGrid(ctx,x,y,w,h,cell){
+  ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h);
+  ctx.lineWidth=1;ctx.strokeStyle='#d5d5d5';
+  for(let xx=0;xx<=w;xx+=cell){ctx.beginPath();ctx.moveTo(x+xx+.5,y);ctx.lineTo(x+xx+.5,y+h);ctx.stroke();}
+  for(let yy=0;yy<=h;yy+=cell){ctx.beginPath();ctx.moveTo(x,y+yy+.5);ctx.lineTo(x+w,y+yy+.5);ctx.stroke();}
+  ctx.strokeStyle='#888';ctx.lineWidth=1.4;
+  for(let xx=0;xx<=w;xx+=cell*10){ctx.beginPath();ctx.moveTo(x+xx+.5,y);ctx.lineTo(x+xx+.5,y+h);ctx.stroke();}
+  for(let yy=0;yy<=h;yy+=cell*10){ctx.beginPath();ctx.moveTo(x,y+yy+.5);ctx.lineTo(x+w,y+yy+.5);ctx.stroke();}
+  ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.strokeRect(x+.5,y+.5,w,h);
+}
+function render(){
+  const raw=document.getElementById('message').value;
+  const [a,b]=splitAtWords(raw);
+  const ma=makeMask(a), mb=makeMask(b);
+  const both=new Set([...ma,...mb]);
+  const overlap=new Set([...ma].filter(v=>mb.has(v)));
+  const onlyA=new Set([...ma].filter(v=>!mb.has(v)));
+  const onlyB=new Set([...mb].filter(v=>!ma.has(v)));
+  const maxX=Math.max(0,...[...both].map(v=>+v.split(',')[0]));
+  const cell=Math.max(8,Math.min(30,Number(document.getElementById('cell').value)||13));
+  const pad=3, gridW=(maxX+1+pad*2)*cell, gridH=(ROWS+6)*cell;
+  const width=gridW+70, margin=42, titleH=32, gap=22;
+  const height=margin+4*(titleH+gridH)+3*gap+24;
+  const c=document.getElementById('pattern'); c.width=width;c.height=height;
+  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
+  const title=(t,y)=>{ctx.fillStyle='#111';ctx.font='bold 17px Arial';ctx.fillText(t,margin,y+21);};
+  const panels=[
+    ['1. Full pattern — red, violet and cyan', (x,y)=>{for(const v of both){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=overlap.has(v)?PURPLE:(ma.has(v)?RED:CYAN);ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
+    ['2. Red only — '+(a||'(empty)'), (x,y)=>{for(const v of ma){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=RED;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
+    ['3. Violet only — shared stitches', (x,y)=>{for(const v of overlap){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=PURPLE;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}],
+    ['4. Cyan only — '+(b||'(empty)'), (x,y)=>{for(const v of mb){const [xx,yy]=v.split(',').map(Number);ctx.fillStyle=CYAN;ctx.fillRect(x+(xx+pad)*cell+1,y+(yy+3)*cell+1,cell-1,cell-1);}}]
+  ];
+  panels.forEach(([t,paint],i)=>{const y=margin+i*(titleH+gridH+gap);title(t,y);const gx=margin,gy=y+titleH;drawGrid(ctx,gx,gy,gridW,gridH,cell);paint(gx,gy);});
+  ctx.fillStyle='#333';ctx.font='12px Arial';ctx.fillText(`Each square = 1 stitch | Letter height: ${ROWS} stitches | Pattern: ${maxX+1} × ${ROWS} stitches`,margin,height-12);
+  currentCanvas=c;
+  const info=document.getElementById('splitInfo');
+  info.innerHTML=`<strong>Automatic split:</strong> <span style="color:${RED}">${escapeHtml(a)||'—'}</span> <span style="color:#777">+</span> <span style="color:${CYAN}">${escapeHtml(b)||'—'}</span><br><small>Split at a space, as close as possible to half the total character count.</small>`;
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+document.getElementById('generate').addEventListener('click',render);
+document.getElementById('message').addEventListener('input',render);
+document.getElementById('cell').addEventListener('change',render);
+document.getElementById('png').addEventListener('click',()=>{render();const a=document.createElement('a');a.download='cross-stitch-pattern.png';a.href=currentCanvas.toDataURL('image/png');a.click();});
+document.getElementById('pdf').addEventListener('click',()=>{render();if(!window.jspdf){alert('PDF library could not be loaded. Check your internet connection and try again.');return;}const {jsPDF}=window.jspdf;const img=currentCanvas.toDataURL('image/png');const pdf=new jsPDF({orientation:currentCanvas.width>currentCanvas.height?'landscape':'portrait',unit:'pt',format:'a4'});const pw=pdf.internal.pageSize.getWidth()-40,ph=pdf.internal.pageSize.getHeight()-40;const scale=Math.min(pw/currentCanvas.width,ph/currentCanvas.height);const w=currentCanvas.width*scale,h=currentCanvas.height*scale;pdf.addImage(img,'PNG',(pdf.internal.pageSize.getWidth()-w)/2,(pdf.internal.pageSize.getHeight()-h)/2,w,h);pdf.save('cross-stitch-pattern.pdf');});
+render();
+</script>
+</body>
+</html>
