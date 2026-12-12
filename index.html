@@ -42,6 +42,14 @@ footer { color:#777; font-size:12px; text-align:center; margin:20px 0 36px; }
         <label for="cell">Stitch size (pixels)</label>
         <input id="cell" type="number" min="8" max="30" value="13">
       </div>
+      <div class="control">
+        <label for="alignment">Text alignment</label>
+        <select id="alignment" style="width:100%;padding:9px;border:1px solid #bbb;border-radius:7px;font:inherit;background:white">
+          <option value="left">Left aligned</option>
+          <option value="center" selected>Center aligned</option>
+          <option value="right">Right aligned</option>
+        </select>
+      </div>
       <button id="generate">Generate pattern</button>
       <button class="secondary" id="png">Download PNG</button>
       <button class="secondary" id="pdf">Download PDF</button>
@@ -135,7 +143,13 @@ function makeMask(text){
     if(g){for(let y=0;y<ROWS;y++) for(let xx=0;xx<COLS;xx++) if(g[y][xx]==='1') mask.add(`${x+xx},${y}`); x+=COLS+GAP;}
     else x+=COLS+GAP;
   }
-  return mask;
+  return {mask, width:Math.max(0,x-GAP)};
+}
+function alignMask(item, offset){
+  return new Set([...item.mask].map(v=>{
+    const [x,y]=v.split(',').map(Number);
+    return `${x+offset},${y}`;
+  }));
 }
 function drawGrid(ctx,x,y,w,h,cell){
   ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h);
@@ -150,7 +164,12 @@ function drawGrid(ctx,x,y,w,h,cell){
 function render(){
   const raw=document.getElementById('message').value;
   const [a,b]=splitAtWords(raw);
-  const ma=makeMask(a), mb=makeMask(b);
+  const rawA=makeMask(a), rawB=makeMask(b);
+  const commonWidth=Math.max(rawA.width,rawB.width);
+  const alignment=document.getElementById('alignment').value;
+  const offsetFor=item=>alignment==='right' ? commonWidth-item.width :
+    alignment==='center' ? Math.floor((commonWidth-item.width)/2) : 0;
+  const ma=alignMask(rawA,offsetFor(rawA)), mb=alignMask(rawB,offsetFor(rawB));
   const both=new Set([...ma,...mb]);
   const overlap=new Set([...ma].filter(v=>mb.has(v)));
   const onlyA=new Set([...ma].filter(v=>!mb.has(v)));
@@ -178,7 +197,7 @@ function render(){
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 document.getElementById('generate').addEventListener('click',render);
 document.getElementById('message').addEventListener('input',render);
-document.getElementById('cell').addEventListener('change',render);
+document.getElementById('cell').addEventListener('change',render);\ndocument.getElementById('alignment').addEventListener('change',render);
 document.getElementById('png').addEventListener('click',()=>{render();const a=document.createElement('a');a.download='cross-stitch-pattern.png';a.href=currentCanvas.toDataURL('image/png');a.click();});
 document.getElementById('pdf').addEventListener('click',()=>{render();if(!window.jspdf){alert('PDF library could not be loaded. Check your internet connection and try again.');return;}const {jsPDF}=window.jspdf;const img=currentCanvas.toDataURL('image/png');const pdf=new jsPDF({orientation:currentCanvas.width>currentCanvas.height?'landscape':'portrait',unit:'pt',format:'a4'});const pw=pdf.internal.pageSize.getWidth()-40,ph=pdf.internal.pageSize.getHeight()-40;const scale=Math.min(pw/currentCanvas.width,ph/currentCanvas.height);const w=currentCanvas.width*scale,h=currentCanvas.height*scale;pdf.addImage(img,'PNG',(pdf.internal.pageSize.getWidth()-w)/2,(pdf.internal.pageSize.getHeight()-h)/2,w,h);pdf.save('cross-stitch-pattern.pdf');});
 render();
